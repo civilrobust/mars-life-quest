@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mars Life Quest</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0a0603; color: #e8c8a0; font-family: 'Courier New', monospace; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header { padding: 10px 20px; border-bottom: 0.5px solid rgba(193,68,14,0.3); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  .logo { font-size: 13px; letter-spacing: 0.2em; color: #c1440e; text-transform: uppercase; }
+  .status { font-size: 11px; color: #806040; display: flex; align-items: center; gap: 8px; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #40e080; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .main { display: flex; flex: 1; overflow: hidden; }
+  .map-panel { flex: 1; position: relative; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .side-panel { width: 320px; border-left: 0.5px solid rgba(193,68,14,0.3); display: flex; flex-direction: column; flex-shrink: 0; overflow-y: auto; }
+  .panel-header { padding: 12px 16px; border-bottom: 0.5px solid rgba(193,68,14,0.2); font-size: 10px; letter-spacing: 0.12em; color: #c1440e; text-transform: uppercase; flex-shrink: 0; }
+  .layers { padding: 12px 16px; border-bottom: 0.5px solid rgba(193,68,14,0.2); display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+  .layer-btn { font-size: 10px; padding: 3px 8px; border: 0.5px solid rgba(193,68,14,0.4); border-radius: 3px; background: transparent; color: #806040; cursor: pointer; font-family: 'Courier New', monospace; letter-spacing: 0.05em; transition: all 0.15s; }
+  .layer-btn.active { border-color: #c1440e; color: #e8a060; background: rgba(193,68,14,0.12); }
+  .analysis-area { flex: 1; padding: 16px; overflow-y: auto; min-height: 200px; }
+  .analysis-prompt { font-size: 11px; color: #604030; text-align: center; margin-top: 40px; line-height: 1.8; }
+  .feature-title { font-size: 14px; font-weight: 500; color: #f0a060; margin-bottom: 4px; }
+  .feature-type { font-size: 10px; color: #c1440e; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 12px; }
+  .analysis-text { font-size: 12px; color: #c8a880; line-height: 1.8; }
+  .thinking { font-size: 11px; color: #806040; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .thinking-dots span { animation: blink 1.4s infinite; }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%,80%,100%{opacity:0} 40%{opacity:1} }
+  .ask-input { margin-top: 16px; display: flex; gap: 6px; }
+  .ask-input input { flex: 1; background: rgba(193,68,14,0.08); border: 0.5px solid rgba(193,68,14,0.3); border-radius: 3px; padding: 6px 8px; color: #e8c8a0; font-size: 11px; font-family: 'Courier New', monospace; outline: none; }
+  .ask-input input:focus { border-color: #c1440e; }
+  .ask-btn { background: rgba(193,68,14,0.2); border: 0.5px solid rgba(193,68,14,0.5); border-radius: 3px; padding: 6px 10px; color: #c1440e; font-size: 11px; cursor: pointer; font-family: 'Courier New', monospace; }
+  .ask-btn:hover { background: rgba(193,68,14,0.35); }
+  .stats-row { display: flex; border-bottom: 0.5px solid rgba(193,68,14,0.2); flex-shrink: 0; }
+  .stat { flex: 1; padding: 8px 12px; border-right: 0.5px solid rgba(193,68,14,0.2); }
+  .stat:last-child { border-right: none; }
+  .stat-label { font-size: 9px; color: #604030; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 2px; }
+  .stat-val { font-size: 16px; font-weight: 500; color: #e8a060; }
+  .legend { padding: 12px 16px; border-top: 0.5px solid rgba(193,68,14,0.2); display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+  .leg-item { display: flex; align-items: center; gap: 8px; font-size: 10px; color: #806040; }
+  .leg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .coords { padding: 8px 16px; border-top: 0.5px solid rgba(193,68,14,0.2); font-size: 10px; color: #604030; letter-spacing: 0.05em; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Mars Life Quest — Biosignature Survey v0.1</div>
+  <div class="status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Connecting to Llama 3.1...</span>
+  </div>
+</header>
+<div class="main">
+  <div class="map-panel">
+    <canvas id="marsCanvas"></canvas>
+  </div>
+  <div class="side-panel">
+    <div class="panel-header">Mission Control</div>
+    <div class="stats-row">
+      <div class="stat"><div class="stat-label">Zones</div><div class="stat-val">47</div></div>
+      <div class="stat"><div class="stat-label">Priority</div><div class="stat-val" style="color:#e05020">12</div></div>
+      <div class="stat"><div class="stat-label">Water</div><div class="stat-val">28</div></div>
+    </div>
+    <div class="panel-header">Layers</div>
+    <div class="layers">
+      <button class="layer-btn active" onclick="toggleLayer('terrain',this)">Terrain</button>
+      <button class="layer-btn active" onclick="toggleLayer('water',this)">Water</button>
+      <button class="layer-btn active" onclick="toggleLayer('thermal',this)">Thermal</button>
+      <button class="layer-btn active" onclick="toggleLayer('caves',this)">Lava tubes</button>
+      <button class="layer-btn active" onclick="toggleLayer('minerals',this)">Minerals</button>
+    </div>
+    <div class="panel-header">AI Analysis — Llama 3.1</div>
+    <div class="analysis-area" id="analysisArea">
+      <div class="analysis-prompt">Click any feature on the map to query Llama 3.1 for live biosignature analysis</div>
+    </div>
+    <div class="legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#4a9eff"></div>Water / RSL signatures</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#ff6030"></div>Hydrothermal vents</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#a060ff"></div>Lava tubes / caves</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#40e080"></div>Mineral deposits</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#ffc030;border-radius:2px"></div>High priority zone</div>
+    </div>
+    <div class="coords" id="coordBar">Hover map to read coordinates</div>
+  </div>
+</div>
+<script>
+const API = 'http://localhost:8000';
+const canvas = document.getElementById('marsCanvas');
+const ctx = canvas.getContext('2d');
+const layers = { terrain:true, water:true, thermal:true, caves:true, minerals:true };
+let terrainCache = null;
+let selectedFeature = null;
+
+function resizeCanvas() {
+  const panel = canvas.parentElement;
+  canvas.width = panel.clientWidth;
+  canvas.height = panel.clientHeight;
+  terrainCache = null;
+}
+resizeCanvas();
+window.addEventListener('resize', () => { resizeCanvas(); });
+
+const features = [
+  { x:0.18, y:0.38, type:'water',    name:'Valles Marineris Basin',  priority:'HIGH',   size:14 },
+  { x:0.72, y:0.28, type:'thermal',  name:'Olympus Mons Flanks',     priority:'HIGH',   size:16 },
+  { x:0.38, y:0.62, type:'water',    name:'Hellas Basin Floor',       priority:'HIGH',   size:18 },
+  { x:0.55, y:0.22, type:'caves',    name:'Arsia Mons Pit Chain',     priority:'HIGH',   size:10 },
+  { x:0.82, y:0.55, type:'minerals', name:'Arabia Terra Deposits',    priority:'MEDIUM', size:12 },
+  { x:0.28, y:0.72, type:'thermal',  name:'Tharsis Bulge Vents',      priority:'HIGH',   size:13 },
+  { x:0.62, y:0.75, type:'water',    name:'Argyre Planitia',          priority:'MEDIUM', size:11 },
+  { x:0.12, y:0.58, type:'minerals', name:'Noctis Labyrinthus',       priority:'HIGH',   size:9  },
+  { x:0.45, y:0.42, type:'caves',    name:'Pavonis Mons Skylights',   priority:'MEDIUM', size:8  },
+  { x:0.88, y:0.35, type:'water',    name:'Amazonis RSL Sites',       priority:'HIGH',   size:10 },
+  { x:0.33, y:0.25, type:'minerals', name:'Mawrth Vallis',            priority:'HIGH',   size:11 },
+  { x:0.68, y:0.48, type:'thermal',  name:'Elysium Planitia',         priority:'MEDIUM', size:9  },
+];
+
+const typeColors = {
+  water:   { fill:'#4a9eff', ring:'rgba(74,158,255,0.15)'  },
+  thermal: { fill:'#ff6030', ring:'rgba(255,96,48,0.15)'   },
+  caves:   { fill:'#a060ff', ring:'rgba(160,96,255,0.15)'  },
+  minerals:{ fill:'#40e080', ring:'rgba(64,224,128,0.15)'  },
+};
+
+function noise(x,y,s){ const v=Math.sin(x*127.1+y*311.7+s)*43758.5453123; return v-Math.floor(v); }
+
+function elevation(nx,ny){
+  let e = 0;
+  e += 0.5  * noise(nx*2,  ny*2,  0);
+  e += 0.25 * noise(nx*4,  ny*4,  5);
+  e += 0.12 * noise(nx*8,  ny*8,  11);
+  e += 0.06 * noise(nx*16, ny*16, 23);
+  e /= 0.93;
+  const hx=nx-0.38, hy=ny-0.65;
+  if(Math.sqrt(hx*hx+hy*hy)<0.1) e -= 0.35;
+  const ox=nx-0.72, oy=ny-0.27;
+  if(Math.sqrt(ox*ox+oy*oy)<0.07) e += 0.45;
+  const vx=nx-0.22, vy=ny-0.40;
+  if(Math.abs(vx)<0.14 && Math.abs(vy)<0.04) e -= 0.2;
+  return Math.max(0, Math.min(1, e));
+}
+
+function elevToColor(e){
+  if(e<0.2)  return [15,5,3];
+  if(e<0.35) return [80,30,15];
+  if(e<0.5)  return [140,60,25];
+  if(e<0.65) return [180,90,40];
+  if(e<0.8)  return [210,130,60];
+  return [230,170,100];
+}
+
+function buildTerrain(){
+  if(terrainCache) return terrainCache;
+  const W=canvas.width, H=canvas.height;
+  const img=ctx.createImageData(W,H);
+  for(let py=0;py<H;py++){
+    for(let px=0;px<W;px++){
+      const [r,g,b]=elevToColor(elevation(px/W,py/H));
+      const i=(py*W+px)*4;
+      const j=(Math.random()-0.5)*8;
+      img.data[i]  =Math.min(255,Math.max(0,r+j));
+      img.data[i+1]=Math.min(255,Math.max(0,g+j*0.5));
+      img.data[i+2]=Math.min(255,Math.max(0,b));
+      img.data[i+3]=255;
+    }
+  }
+  terrainCache=img;
+  return img;
+}
+
+function drawGrid(){
+  const W=canvas.width, H=canvas.height;
+  ctx.strokeStyle='rgba(255,180,100,0.06)'; ctx.lineWidth=0.5;
+  for(let i=0;i<=12;i++){ const x=(i/12)*W; ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke(); }
+  for(let i=0;i<=6;i++){  const y=(i/6)*H;  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke(); }
+  ctx.fillStyle='rgba(255,180,100,0.15)'; ctx.font='9px monospace';
+  for(let i=0;i<=12;i++){ const lon=Math.round((i/12)*360-180); ctx.fillText(lon+'°',(i/12)*W+2,H-4); }
+  for(let i=0;i<=6;i++){  const lat=Math.round(90-(i/6)*180);   ctx.fillText(lat+'°',2,(i/6)*H+10); }
+}
+
+function drawFeatures(){
+  const W=canvas.width, H=canvas.height, now=Date.now();
+  features.forEach((f,idx)=>{
+    if(!layers[f.type]) return;
+    const fx=f.x*W, fy=f.y*H, r=f.size;
+    const c=typeColors[f.type];
+    const pulse=0.7+0.3*Math.sin(now/1000+idx*1.3);
+    ctx.beginPath(); ctx.arc(fx,fy,r*2.5,0,Math.PI*2);
+    ctx.fillStyle=c.ring; ctx.fill();
+    ctx.shadowBlur=12*pulse; ctx.shadowColor=c.fill;
+    ctx.beginPath(); ctx.arc(fx,fy,r,0,Math.PI*2);
+    ctx.fillStyle=(f===selectedFeature)?'#ffffff':c.fill; ctx.fill();
+    ctx.shadowBlur=0;
+    if(f.priority==='HIGH'){
+      ctx.strokeStyle='#ffc030'; ctx.lineWidth=1.5;
+      ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.arc(fx,fy,r+5,0,Math.PI*2); ctx.stroke();
+      ctx.setLineDash([]); ctx.lineWidth=1;
+    }
+    ctx.fillStyle='rgba(255,220,160,0.85)';
+    ctx.font='10px monospace'; ctx.textAlign='left';
+    ctx.fillText(f.name.split(' ').slice(0,2).join(' '),fx+r+5,fy+4);
+  });
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(layers.terrain) ctx.putImageData(buildTerrain(),0,0);
+  else { ctx.fillStyle='#0a0603'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+  drawGrid();
+  drawFeatures();
+  requestAnimationFrame(draw);
+}
+
+function toggleLayer(l,btn){
+  layers[l]=!layers[l];
+  btn.classList.toggle('active',layers[l]);
+}
+
+async function queryFeature(f, customQ=null){
+  selectedFeature=f;
+  const area=document.getElementById('analysisArea');
+  area.innerHTML=`
+    <div class="feature-title">${f.name}</div>
+    <div class="feature-type">${f.type} &middot; ${f.priority} priority</div>
+    <div class="thinking">Querying Llama 3.1
+      <div class="thinking-dots"><span>.</span><span>.</span><span>.</span></div>
+    </div>`;
+  try {
+    const q = customQ || `Why is ${f.name} a priority location for finding life on Mars? What biosignatures are present?`;
+    const res = await fetch(`${API}/api/query?feature=${encodeURIComponent(f.name)}&question=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    area.innerHTML=`
+      <div class="feature-title">${f.name}</div>
+      <div class="feature-type">${f.type} &middot; ${f.priority} priority</div>
+      <div class="analysis-text">${data.analysis}</div>
+      <div class="ask-input">
+        <input type="text" id="customQ" placeholder="Ask anything about this location..." onkeydown="if(event.key==='Enter')askCustom()" />
+        <button class="ask-btn" onclick="askCustom()">Ask</button>
+      </div>`;
+  } catch(e) {
+    area.innerHTML=`
+      <div class="feature-title">${f.name}</div>
+      <div class="analysis-text" style="color:#e05020;margin-top:8px">
+        API offline — make sure FastAPI is running:<br><br>
+        <code style="font-size:10px">uvicorn backend.main:app --reload --port 8000</code>
+      </div>`;
+  }
+}
+
+function askCustom(){
+  const input=document.getElementById('customQ');
+  if(!input) return;
+  const q=input.value.trim();
+  if(q && selectedFeature) queryFeature(selectedFeature, q);
+}
+
+canvas.addEventListener('mousemove',(e)=>{
+  const rect=canvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const my=(e.clientY-rect.top)*(canvas.height/rect.height);
+  const lon=Math.round((mx/canvas.width)*360-180);
+  const lat=Math.round(90-(my/canvas.height)*180);
+  document.getElementById('coordBar').textContent=
+    `${lat>=0?lat+'°N':Math.abs(lat)+'°S'}, ${lon>=0?lon+'°E':Math.abs(lon)+'°W'}`;
+  let hit=false;
+  features.forEach(f=>{
+    if(!layers[f.type]) return;
+    const dist=Math.sqrt((mx-f.x*canvas.width)**2+(my-f.y*canvas.height)**2);
+    if(dist<f.size*2.5+8){ canvas.style.cursor='crosshair'; hit=true; }
+  });
+  if(!hit) canvas.style.cursor='default';
+});
+
+canvas.addEventListener('click',(e)=>{
+  const rect=canvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const my=(e.clientY-rect.top)*(canvas.height/rect.height);
+  features.forEach(f=>{
+    if(!layers[f.type]) return;
+    const dist=Math.sqrt((mx-f.x*canvas.width)**2+(my-f.y*canvas.height)**2);
+    if(dist<f.size*2.5+8) queryFeature(f);
+  });
+});
+
+async function checkHealth(){
+  try {
+    const r=await fetch(`${API}/health`);
+    const d=await r.json();
+    document.getElementById('statusText').textContent=`${d.model} online`;
+    document.getElementById('statusDot').style.background='#40e080';
+  } catch(e){
+    document.getElementById('statusText').textContent='API offline';
+    document.getElementById('statusDot').style.background='#e05020';
+  }
+}
+
+checkHealth();
+draw();
+</script>
+</body>
+</html>
